@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Spark & Nova — Typing Fall Game ✨🍭</title>
+  <style>
+    :root{
+      --bg: #FFF7FF;
+      --panel: #FFFFFF;
+      --muted: #7A6B8A;
+      --accent: #FF9AC2;
+      --accent-2: #9AD9FF;
+      --good: #9EE0A1;
+      --bad: #FFB3B3;
+      --glass: rgba(255,255,255,0.6);
+      --radius:16px;
+      --shadow: 0 8px 30px rgba(122,107,138,0.12);
+      --ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:var(--ui); background:linear-gradient(180deg,var(--bg), #FFFDF5); display:flex;align-items:center;justify-content:center;padding:20px;color:#2a2130;
+      -webkit-font-smoothing:antialiased
+    }
+
+    .wrap{width:100%;max-width:1100px}
+    header{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+    .logo{width:64px;height:64px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-size:28px;color:#fff}
+    h1{margin:0;font-size:20px}
+
+    .game-area{display:grid;grid-template-columns:360px 1fr;gap:18px}
+    .panel{background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+
+    /* left sidebar */
+    .sidebar{display:flex;flex-direction:column;gap:12px}
+    .stat{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(180deg,#fff,#fff);padding:10px;border-radius:12px}
+    .big{font-weight:800;font-size:20px}
+
+    .controls{display:flex;flex-direction:column;gap:8px}
+    select,input[type=range]{width:100%;padding:8px;border-radius:10px;border:1px solid rgba(42,33,48,0.06)}
+    .row{display:flex;gap:8px}
+
+    .btn{padding:10px 12px;border-radius:12px;border:0;cursor:pointer;font-weight:700}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),#FFCE9A);color:#3a2330}
+    .btn-ghost{background:transparent;border:1px dashed rgba(42,33,48,0.06)}
+
+    /* main canvas */
+    .play-panel{position:relative;overflow:hidden;min-height:520px;display:flex;flex-direction:column}
+    .hud{display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .hud-left{display:flex;gap:8px;align-items:center}
+    .hearts{display:flex;gap:6px}
+    .heart{width:28px;height:28px;border-radius:8px;background:linear-gradient(180deg,#ff6b9a,#ff3d6e);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800}
+
+    #playfield{position:relative;background:linear-gradient(180deg,#FEFFFF,#FFF5FF);border-radius:12px;margin-top:10px;border:2px solid rgba(42,33,48,0.04);flex:1;overflow:hidden}
+    .falling-word{position:absolute;padding:8px 12px;border-radius:10px;background:var(--glass);font-weight:800;box-shadow:0 6px 12px rgba(0,0,0,0.06);white-space:nowrap}
+    .fall-good{background:linear-gradient(90deg,rgba(158,224,161,0.2),rgba(154,217,255,0.08));}
+    .fall-boss{background:linear-gradient(90deg,#FFD6A5,#FF9AC2);font-size:14px}
+
+    .input-row{display:flex;gap:10px;margin-top:10px}
+    .txtinput{flex:1;padding:12px;border-radius:12px;border:2px solid rgba(42,33,48,0.06);font-size:18px}
+
+    .overlay{position:absolute;left:12px;right:12px;top:12px;display:flex;justify-content:center;pointer-events:none}
+    .centered{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:auto}
+
+    .mini{font-size:13px;color:var(--muted)}
+
+    /* modal */
+    .modal{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(12,8,16,0.45);display:flex;align-items:center;justify-content:center}
+    .panel-modal{background:#fff;padding:20px;border-radius:14px;max-width:520px;width:90%}
+
+    /* footer */
+    .unlock{display:flex;gap:8px;flex-wrap:wrap}
+
+    @media (max-width:900px){.game-area{grid-template-columns:1fr}.sidebar{order:2}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">✨</div>
+      <div>
+        <h1>Falling Words Game</h1>
+        <div class="mini">Type the falling words before they hit the ground. Lose all hearts → Game Over.</div>
+      </div>
+    </header>
+
+    <div class="game-area">
+      <div class="panel sidebar">
+        <div class="stat"><div>Score</div><div class="big" id="score">0</div></div>
+        <div class="stat"><div>Streak</div><div class="big" id="streak">0</div></div>
+        <div class="stat"><div>Hearts</div><div class="hearts" id="hearts"> <div class="heart">❤</div><div class="heart">❤</div><div class="heart">❤</div></div></div>
+
+        <div style="margin-top:8px" class="controls">
+          <label class="mini">Difficulty</label>
+          <div class="row">
+            <button class="btn btn-ghost" id="easyBtn">Easy</button>
+            <button class="btn btn-ghost" id="medBtn">Medium</button>
+            <button class="btn btn-ghost" id="hardBtn">Hard</button>
+          </div>
+
+          <label class="mini">Spawn rate</label>
+          <select id="preset" aria-label="word list">
+            <option value="default">Common</option>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+            <option value="nature">Nature</option>
+            <option value="tech">Tech</option>
+            <option value="adventure">Adventure</option>
+          </select>
+
+          <label class="mini">Mode</label>
+          <div class="row">
+            <button class="btn btn-primary" id="startBtn">Play!</button>
+            <button class="btn btn-ghost" id="pauseBtn">Pause</button>
+          </div>
+
+          <div style="margin-top:10px">
+            <div class="mini">Power-ups</div>
+            <div class="row">
+              <button class="btn" id="freezeBtn">Freeze (x1)</button>
+              <button class="btn" id="blastBtn">Blast (x1)</button>
+            </div>
+            <div class="mini">Freeze slows all words for 4s. Blast clears smallest 3 words.</div>
+          </div>
+
+          <hr />
+          <div class="mini">High Score: <strong id="highScore">0</strong></div>
+          <div class="mini">Daily Streak: <strong id="dailyStreak">0</strong></div>
+          <div style="margin-top:8px" class="unlock">
+            <div class="mini">Unlocks:</div>
+            <div class="mini">Candy Theme @ 200 pts</div>
+            <div class="mini">Night Theme @ 500 pts</div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="panel play-panel">
+        <div class="hud">
+          <div class="hud-left">
+            <div class="mini">Mode: <span id="modeLabel">Arcade</span></div>
+            <div class="mini">Words on screen: <span id="onScreen">0</span></div>
+          </div>
+          <div class="mini">Tip: press <strong>/</strong> to focus input</div>
+        </div>
+
+        <div id="playfield" aria-live="polite"></div>
+
+        <div class="input-row">
+          <input id="txt" class="txtinput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type a falling word and press Enter or Space" />
+          <div style="display:flex;flex-direction:column;gap:8px;min-width:140px">
+            <div class="mini">Combo x <strong id="mult">1</strong></div>
+            <div class="mini">Time: <strong id="timeSurv">0s</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:10px;color:var(--muted)" class="mini">Made for Spark — Play, get better, unlock themes. Have fun! 💫</div>
+  </div>
+
+  <!-- game over modal (hidden until needed) -->
+  <template id="modalT">
+    <div class="modal">
+      <div class="panel-modal">
+        <h2>Game Over</h2>
+        <p class="mini">Nice try! Here's your summary.</p>
+        <div style="display:flex;gap:10px;margin-top:10px;align-items:center">
+          <div>Score:</div><div id="modalScore" class="big">0</div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:8px">
+          <div class="mini">Correct: <span id="modalCorrect">0</span></div>
+          <div class="mini">Missed: <span id="modalMissed">0</span></div>
+          <div class="mini">Best Streak: <span id="modalStreak">0</span></div>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end">
+          <button class="btn btn-ghost" id="modalClose">Close</button>
+          <button class="btn btn-primary" id="modalRestart">Play Again</button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    // ======== Config & Word lists ========
+    const WORDS = {
+      default: `the,of,and,a,to,in,is,you,that,it,he,was,for,on,are,as,with,his,they,I,at,be,this,have,from,or,one,had,by,word,but,not,what,all,were,we,when,your,can,said,there,use,an,each,which,she,do,how,their,if,will,up,other,about,out,many,then,them,these,so,some,her,would,make,like,him,into,time,has,look,two,more,write,go,see,number,no,way,could,people,my,than,first,water,been,call,who,oil,its,now,find,long,down,day,did,get,come,made,may,part`.split(','),
+      easy: `cat,dog,hat,run,fun,ball,tree,sun,moon,book,pen,bird,fish,door,car,red,blue,play,egg,box,hot,bed,cap,bag,leg,arm,ear,eye,sky,star,sand,rock`.split(','),
+      medium: `garden,picture,window,forest,orange,people,animal,school,planet,teacher,friend,mother,little,spring,summer,bridge,castle,mystery,letter,market,engine`.split(','),
+      hard: `extraordinary,companion,imagination,communication,unbelievable,consequence,temperature,development,astonishing,magnificent,responsibility,immediately,undiscovered,irreversible`.split(','),
+      nature: `tree,flower,river,ocean,mountain,cloud,rock,leaf,seed,stream,meadow,island,valley,desert,reef,lake,glacier,waterfall,breeze`.split(','),
+      tech: `code,algorithm,debug,compile,variable,function,server,client,network,package,library,python,javascript,interface,virtual,domain,syntax,protocol,encrypt,cache`.split(','),
+      adventure: `island,treasure,secret,cave,map,ship,camp,forest,cabin,ghost,storm,pirate,clue,mirror,passage,castle,journey,hero,surprise`.split(',')
+    };
+
+    // ======== State ========
+    const state = {
+      running:false,
+      words:[], // active falling words
+      lastSpawn:0,
+      spawnInterval:1200, // ms
+      gravityBase: 40, // px/sec
+      score:0,
+      hearts:3,
+      streak:0, // gameplay consecutive correct
+      bestStreak:0,
+      correct:0,
+      missed:0,
+      startTime:null,
+      elapsed:0,
+      multiplier:1,
+      freezeUntil:0,
+      freezeCount:1,
+      blastCount:1,
+      difficulty:'med',
+      wordListKey:'default',
+      theme:'default'
+    };
+
+    // elements
+    const playfield = document.getElementById('playfield');
+    const txt = document.getElementById('txt');
+    const scoreEl = document.getElementById('score');
+    const streakEl = document.getElementById('streak');
+    const heartsEl = document.getElementById('hearts');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const preset = document.getElementById('preset');
+    const onScreenEl = document.getElementById('onScreen');
+    const multEl = document.getElementById('mult');
+    const timeSurvEl = document.getElementById('timeSurv');
+    const highScoreEl = document.getElementById('highScore');
+    const dailyStreakEl = document.getElementById('dailyStreak');
+    const freezeBtn = document.getElementById('freezeBtn');
+    const blastBtn = document.getElementById('blastBtn');
+    const modeLabel = document.getElementById('modeLabel');
+
+    // localStorage keys
+    const LS = { high:'typing_fall_high', daily:'typing_fall_daily', lastDate:'typing_fall_lastdate' };
+
+    // helpers
+    function rand(min,max){ return Math.random()*(max-min)+min }
+    function choose(arr){ return arr[Math.floor(Math.random()*arr.length)] }
+    function now(){ return Date.now(); }
+
+    // initialize UI values
+    function loadLocal(){
+      const hs = Number(localStorage.getItem(LS.high) || 0);
+      highScoreEl.textContent = hs;
+      // daily streak logic: increment if lastPlayed was yesterday or today
+      const last = localStorage.getItem(LS.lastDate);
+      const today = new Date().toDateString();
+      let daily = Number(localStorage.getItem(LS.daily) || 0);
+      if(!last){ daily = 0; }
+      else {
+        const lastDate = new Date(last).toDateString();
+        const lastDay = new Date(lastDate);
+        const t = new Date(today);
+        const diff = Math.floor((t - lastDay) / (1000*60*60*24));
+        if(diff === 0){ /* same day, keep */ }
+        else if(diff === 1){ daily = daily; /* will increment when they play */ }
+        else { daily = 0; }
+      }
+      dailyStreakEl.textContent = daily;
+    }
+
+    // call on page load
+    loadLocal();
+
+    // spawn words
+    function spawnWord(isBoss){
+      const key = state.wordListKey;
+      const pool = WORDS[key] || WORDS.default;
+      let text = choose(pool).trim();
+      if(isBoss){
+        // boss is long + unique
+        const bosses = ['extraordinary','imagination','unbelievable','responsibility','astonishing','congratulation'];
+        text = choose(bosses);
+      }
+      const el = document.createElement('div');
+      el.className = 'falling-word' + (isBoss? ' fall-boss' : '');
+      el.textContent = text;
+      playfield.appendChild(el);
+      const rect = playfield.getBoundingClientRect();
+      // measure width and limit x so it doesn't overflow
+      el.style.left = '0px'; el.style.top = '-60px';
+      // measure after append
+      const w = el.offsetWidth;
+      const x = Math.max(6, Math.floor(rand(6, rect.width - w - 6)));
+      el.style.left = x+'px';
+
+      // speed depends on difficulty and whether frozen
+      let speed = state.gravityBase + (isBoss? 50:0);
+      if(state.difficulty === 'easy') speed *= 0.7;
+      if(state.difficulty === 'hard') speed *= 1.5;
+      // small random
+      speed *= rand(0.9,1.2);
+
+      const word = { id: Math.random().toString(36).slice(2), text, x, y:-60, speed, el, isBoss };
+      state.words.push(word);
+      onScreenEl.textContent = state.words.length;
+    }
+
+    // update loop
+    let lastFrame = now();
+    function loop(){
+      const cur = now();
+      const dt = (cur - lastFrame) / 1000; // seconds
+      lastFrame = cur;
+      if(state.running){
+        // spawn control
+        if(cur - state.lastSpawn > state.spawnInterval){
+          // chance of boss after score milestone
+          const bossChance = state.score > 200 && Math.random() < 0.08;
+          spawnWord(bossChance);
+          state.lastSpawn = cur;
+        }
+
+        // update words
+        const pfRect = playfield.getBoundingClientRect();
+        const bottom = pfRect.height;
+        const frozen = cur < state.freezeUntil;
+
+        for(let i = state.words.length -1; i>=0; i--){
+          const w = state.words[i];
+          const mult = frozen? 0.18 : 1;
+          w.y += w.speed * dt * mult;
+          w.el.style.transform = `translateY(${w.y}px)`;
+          if(w.y > bottom - 20){
+            // missed
+            w.el.remove(); state.words.splice(i,1); state.missed++;
+            loseHeart();
+          }
+        }
+
+        // update time
+        state.elapsed = Math.floor((cur - state.startTime)/1000);
+        timeSurvEl.textContent = state.elapsed + 's';
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    // start & pause
+    function startGame(){
+      if(state.running) return;
+      // reset small things if brand new
+      if(!state.startTime){
+        state.score = 0; state.streak = 0; state.bestStreak = 0; state.correct = 0; state.missed = 0; state.hearts = 3;
+        state.words.forEach(w=>w.el.remove()); state.words = [];
+      }
+      state.running = true; state.startTime = state.startTime || now(); state.lastSpawn = now(); lastFrame = now();
+      // set spawnInterval by difficulty
+      state.spawnInterval = (state.difficulty==='easy'?1400: state.difficulty==='hard'?900:1200);
+      // update local daily streak: increment if last played yesterday or same day
+      updateDailyStreakOnPlay();
+      txt.focus();
+    }
+
+    function pauseGame(){ state.running = false; }
+
+    // lose heart
+    function loseHeart(){
+      state.hearts--; state.streak = 0; updateHUD();
+      state.missed = state.missed || 0;
+      if(state.hearts <= 0){ gameOver(); }
+    }
+
+    // check typed words
+    function checkTyped(v){
+      const val = v.trim(); if(!val) return;
+      // find the closest matching word on screen (exact match)
+      const idx = state.words.findIndex(w => w.text === val);
+      if(idx >= 0){
+        const w = state.words[idx];
+        // remove element
+        w.el.remove(); state.words.splice(idx,1);
+        // score calc
+        const base = w.isBoss? 40:10;
+        state.streak++;
+        state.bestStreak = Math.max(state.bestStreak, state.streak);
+        // multiplier increases every 5 streaks
+        state.multiplier = 1 + Math.floor(state.streak / 5) * 0.5;
+        const points = Math.round(base * state.multiplier);
+        state.score += points;
+        state.correct++;
+        // small visual feedback
+        popScore(w.x, w.y, '+'+points);
+        // update highs
+        saveHighScore();
+      } else {
+        // penalty: small score penalty? or lose a heart? we'll lose a heart
+        state.streak = 0; loseHeart();
+      }
+      updateHUD();
+    }
+
+    // pop score animation
+    function popScore(x,y,text){
+      const el = document.createElement('div');
+      el.textContent = text; el.style.position='absolute'; el.style.left = (x)+'px'; el.style.top = (y)+'px';
+      el.style.fontWeight='800'; el.style.pointerEvents='none'; el.style.opacity=1; el.style.transform='translateY(0px)';
+      playfield.appendChild(el);
+      let t=0; const anim = () =>{
+        t+=16; el.style.transform = `translateY(${ - (t/12) }px)`; el.style.opacity = 1 - t/500;
+        if(t<500) requestAnimationFrame(anim); else el.remove();
+      }; requestAnimationFrame(anim);
+    }
+
+    function updateHUD(){
+      scoreEl.textContent = state.score;
+      streakEl.textContent = state.streak;
+      multEl.textContent = state.multiplier.toFixed(1);
+      onScreenEl.textContent = state.words.length;
+      // hearts DOM
+      heartsEl.innerHTML = '';
+      for(let i=0;i<state.hearts;i++){
+        const h = document.createElement('div'); h.className='heart'; h.textContent='❤'; heartsEl.appendChild(h);
+      }
+    }
+
+    // game over
+    function gameOver(){
+      state.running = false;
+      // show modal
+      const tpl = document.getElementById('modalT');
+      const copy = tpl.content.cloneNode(true);
+      copy.getElementById('modalScore').textContent = state.score;
+      copy.getElementById('modalCorrect').textContent = state.correct;
+      copy.getElementById('modalMissed').textContent = state.missed;
+      copy.getElementById('modalStreak').textContent = state.bestStreak;
+      document.body.appendChild(copy);
+      document.getElementById('modalClose').addEventListener('click', ()=>{ document.querySelector('.modal').remove(); });
+      document.getElementById('modalRestart').addEventListener('click', ()=>{ document.querySelector('.modal').remove(); resetGame(); startGame(); });
+      // reset startTime so new run starts fresh
+      state.startTime = null;
+      // update daily localStorage last played
+      localStorage.setItem(LS.lastDate, new Date().toString());
+    }
+
+    function resetGame(){
+      state.words.forEach(w=>w.el.remove()); state.words=[]; state.score=0; state.streak=0; state.hearts=3; state.correct=0; state.missed=0; state.multiplier=1; state.startTime=null; updateHUD();
+    }
+
+    function saveHighScore(){
+      const prev = Number(localStorage.getItem(LS.high) || 0);
+      if(state.score > prev) { localStorage.setItem(LS.high, state.score); highScoreEl.textContent = state.score; }
+    }
+
+    // power-ups
+    freezeBtn.addEventListener('click', ()=>{
+      if(state.freezeCount <=0) return alert('No freezes left!');
+      state.freezeCount--; state.freezeBtnUpdate && state.freezeBtnUpdate();
+      state.freezeUntil = now() + 4000; // 4s
+      // visual: slightly tint playfield
+      playfield.style.filter = 'grayscale(0.02)';
+      setTimeout(()=>{ playfield.style.filter = ''; },4000);
+    });
+    blastBtn.addEventListener('click', ()=>{
+      if(state.blastCount <=0) return alert('No blasts left!');
+      state.blastCount--; state.blastBtnUpdate && state.blastBtnUpdate();
+      // remove up to 3 smallest words (closest to bottom)
+      state.words.sort((a,b)=>b.y - a.y); // descending by y
+      const removed = state.words.splice(0,3);
+      removed.forEach(w=>{ w.el.remove(); state.score += 15; state.correct++; });
+      updateHUD(); saveHighScore();
+    });
+
+    // input handling
+    txt.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); const v = txt.value; txt.value=''; checkTyped(v); }
+    });
+
+    // keyboard shortcut to focus
+    window.addEventListener('keydown', (e)=>{ if(e.key === '/' && document.activeElement !== txt){ e.preventDefault(); txt.focus(); } });
+
+    // UI buttons
+    startBtn.addEventListener('click', ()=>{ if(!state.running) startGame(); else { resetGame(); startGame(); } });
+    pauseBtn.addEventListener('click', ()=>{ state.running = !state.running; pauseBtn.textContent = state.running? 'Pause' : 'Resume'; if(state.running) lastFrame = now(); });
+
+    document.getElementById('easyBtn').addEventListener('click', ()=>{ state.difficulty='easy'; modeLabel.textContent='Easy'; });
+    document.getElementById('medBtn').addEventListener('click', ()=>{ state.difficulty='med'; modeLabel.textContent='Arcade'; });
+    document.getElementById('hardBtn').addEventListener('click', ()=>{ state.difficulty='hard'; modeLabel.textContent='Hard'; });
+    preset.addEventListener('change', (e)=>{ state.wordListKey = e.target.value; });
+
+    // daily streak logic when player starts playing
+    function updateDailyStreakOnPlay(){
+      const last = localStorage.getItem(LS.lastDate);
+      const today = new Date().toDateString();
+      let daily = Number(localStorage.getItem(LS.daily) || 0);
+      if(!last){ daily = 1; }
+      else {
+        const lastDay = new Date(last).toDateString();
+        const a = new Date(lastDay); const b = new Date(today);
+        const diff = Math.floor((b - a) / (1000*60*60*24));
+        if(diff === 0){ /* same day, do nothing */ }
+        else if(diff === 1){ daily = daily + 1; }
+        else { daily = 1; }
+      }
+      localStorage.setItem(LS.daily, daily);
+      localStorage.setItem(LS.lastDate, new Date().toString());
+      dailyStreakEl.textContent = daily;
+    }
+
+    // update loop starts
+    requestAnimationFrame(loop);
+
+    // small auto-spawner while paused off: keep a baseline of words so game is fun
+    setInterval(()=>{
+      if(!state.running) return;
+      // ensure there are at least a few words
+      if(state.words.length < (state.difficulty === 'hard'? 5:3)) spawnWord(false);
+    },700);
+
+    // UI bookkeeping
+    function initHUD(){ updateHUD(); highScoreEl.textContent = Number(localStorage.getItem(LS.high) || 0); }
+    initHUD();
+
+    // expose freeze/blast count UI updates
+    state.freezeBtnUpdate = () => { freezeBtn.textContent = `Freeze (x${state.freezeCount})`; }
+    state.blastBtnUpdate = () => { blastBtn.textContent = `Blast (x${state.blastCount})`; }
+    state.freezeBtnUpdate(); state.blastBtnUpdate();
+
+    // small responsive: clicking a word will autofill input (for accessibility)
+    playfield.addEventListener('click', (e)=>{
+      if(e.target.classList.contains('falling-word')){ txt.value = e.target.textContent; txt.focus(); }
+    });
+
+    // save high score on unload
+    window.addEventListener('beforeunload', ()=>{ saveHighScore(); });
+
+    // small adjustments: make spawn faster as score grows
+    setInterval(()=>{
+      if(state.score > 500) state.spawnInterval = Math.max(600, state.spawnInterval - 10);
+      if(state.score > 1500) state.spawnInterval = Math.max(450, state.spawnInterval - 5);
+    },2000);
+
+    // friendly quick-start hint
+    setTimeout(()=>{ if(!localStorage.getItem('seen_tip')){ alert('Tip: Press / to focus input quickly. Type words and press Space or Enter to submit.'); localStorage.setItem('seen_tip','1'); } },800);
+  </script>
+</body>
+</html>
